@@ -76,8 +76,8 @@ stays on the model phone. The node does not write model data to disk.
 This stand uses upstream `llama.cpp` behavior only. It does not contain:
 
 - a custom transport
-- hidden-state or logits-free communication
+- experimental transport layers
 - draft-model acceleration
-- an automatic layer scheduler
+- automatic layer scheduling
 - remote model transfer
 - authentication or encryption above TCP

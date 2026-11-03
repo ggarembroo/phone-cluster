@@ -32,8 +32,7 @@
 
 > **This is a public test stand, not the Kruko AI app.** It is deliberately
 > bare-bones: upstream inference, a plain pair address, and honest measurements.
-> No hidden-state transport, no draft acceleration, no custom scheduler, no
-> secret sauce.
+> No secret sauce.
 
 <p align="center">
   <img src="assets/demo.gif" alt="Phone Cluster pairing and local chat UI preview" width="720">
@@ -220,9 +219,9 @@ See [docs/SECURITY.md](docs/SECURITY.md) for the full threat model.
 
 Phone Cluster is intentionally not the production engine.
 
-- no hidden-state or logits-free transport
+- no experimental transport layer
 - no speculative decoding or draft model
-- no automatic layer scheduler
+- no automatic layer scheduling
 - no model download service
 - no authentication
 - no fault tolerance
