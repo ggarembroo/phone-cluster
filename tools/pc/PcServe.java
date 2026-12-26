@@ -17,7 +17,7 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * Long-running desktop fixture for manual checks with openssl s_client / curl
- * (see the README in work_v3/phone_cluster_secure). Prints the ports and
+ * (see README.md "Desktop smoke test" and docs/SECURITY.md). Prints the ports and
  * secrets it generated, then serves until the process is killed.
  *
  * Usage: java -cp out PcServe <workDir>

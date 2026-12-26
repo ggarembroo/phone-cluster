@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Two phones. One model. Zero cloud.</strong><br>
-  A tiny open stand for split LLM inference across Android phones using upstream <code>llama.cpp</code> and standard <code>ggml-rpc</code>.
+  A tiny open stand for LLM inference across Android phones using upstream <code>llama.cpp</code> and <code>ggml-rpc</code> remote offload.
 </p>
 
 <p align="center">
@@ -24,9 +24,11 @@
 
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
+  <a href="#scope">Scope</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#build">Build</a> ·
   <a href="#security">Security</a> ·
+  <a href="#known-limitations">Limitations</a> ·
   <a href="#roadmap">Roadmap</a>
 </p>
 
@@ -41,6 +43,24 @@
 <p align="center">
   <sub>UI preview. A real two-phone run and benchmark table will be added after hardware validation.</sub>
 </p>
+
+## Scope: remote offload stand, not true layer/tensor split
+
+Be clear about what the current public code actually does:
+
+- It launches stock `llama-server` with
+  `--rpc 127.0.0.1:<tunnelPort> -ngl 99 -c 2048`. With `-ngl 99` the model
+  phone offloads **all** layers to the compute node over `ggml-rpc`
+  (upstream's remote-offload backend). The GGUF file stays on the model phone
+  and is streamed to the node; the node does not need a copy of the model.
+- It does **not** implement a true layer split or tensor split where both
+  phones keep and compute different parts of the model, and it has no
+  speed-aware `--tensor-split` or custom scheduler. `-ngl 99` is hardcoded in
+  `MainActivity.java`.
+- So today this is a **remote-offload stand**: the node's CPU does the layer
+  compute, while the model phone runs `llama-server`, holds the chat UI and
+  keeps the GGUF. "Two phones share one model's memory" is not what this
+  version does. A true split is roadmap work, not a shipped feature.
 
 ## Why this exists
 
@@ -92,9 +112,11 @@ ECDSA P-256 identity, checks the pairing token and only then relays bytes to
 the loopback RPC server.
 
 The model phone launches `llama-server` with `--rpc 127.0.0.1:<tunnelPort>`,
-`--host 127.0.0.1`, `--api-key <random per session>`. Its tunnel client dials
-the node over pinned TLS. The node does not need the model file. Both sides use
-the same pinned build of `llama.cpp` (≥ b8492, see `THIRD_PARTY.md`).
+`--host 127.0.0.1`, `--api-key <random per session>`, `-ngl 99`. Its tunnel
+client dials the node over pinned TLS. The node does not need the model file.
+Both sides use the same pinned build of `llama.cpp` (≥ b8492, see
+`THIRD_PARTY.md`). Because of `-ngl 99`, the node receives and computes all
+layers over `ggml-rpc` — see [Scope](#scope-remote-offload-stand-not-true-layertensor-split).
 
 ## Quick start
 
@@ -159,11 +181,13 @@ Good starting points:
 | Qwen2.5 0.5B Instruct Q4_K_M | ~400 MB | Fast sanity check, low memory |
 | Qwen2.5 1.5B Instruct Q4_K_M | ~1 GB | Good quality / memory balance |
 | Llama 3.2 1B Instruct Q4_K_M | ~800 MB | Small dense model with wide tooling support |
-| A larger GGUF | 4 GB+ | The actual reason to split across phones |
+| A larger GGUF | 4 GB+ | The actual reason to offload compute to a second phone |
 
-Use a quantized GGUF that fits the combined memory of both phones with headroom
-for the KV cache. `-ngl 99` is the default in this stand, so the node carries the
-offloaded layers.
+Use a quantized GGUF that fits the node's memory. `-ngl 99` is hardcoded in
+this stand: the node holds and computes the offloaded layers (weights and
+backend buffers), while the GGUF file itself stays on the model phone, which
+runs `llama-server` and the chat UI. This is remote offload, not a split of
+weights between the two phones.
 
 ## Build
 
@@ -214,7 +238,9 @@ It runs 25 checks: pair-code parsing/rejection, certificate pinning, wrong
 token rejection, 256 KiB RPC relay through TLS, PING probe without touching RPC,
 dead-primary failover, API-key 401/403/302-cookie flow and WebSocket header
 injection. `tools/pc/PcServe.java` is a fixture for manual `openssl s_client`
-and `curl` checks (see `work_v3/phone_cluster_secure/README.md`).
+and `curl` checks: it prints the TLS/upstream/proxy ports, API key, proxy
+secret and `pc1://` pair code. The threat model behind these checks is in
+[docs/SECURITY.md](docs/SECURITY.md).
 
 Then build the APK:
 
@@ -269,10 +295,53 @@ with your model phone. See [docs/SECURITY.md](docs/SECURITY.md) for the threat
 model and the honest residual-risk list, and
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the component map.
 
+## Known limitations
+
+- **Remote offload, not true split.** `-ngl 99` sends all layers to the node
+  over `ggml-rpc`; there is no layer/tensor split, no automatic scheduling,
+  and the node is a single point of failure. The compute node does all layer
+  compute; a second phone does not add memory capacity for the model.
+- **Prebuilt `.so` are 4 KB page aligned.** The checked-in
+  `libpc_llama_server.so` / `libpc_ggml_rpc_server.so` were built from
+  llama.cpp build **11530** (commit `a518119d3`) with `PT_LOAD align 0x1000`.
+  On Android 15+ devices with 16 KB pages they run in compatibility mode;
+  rebuild with `scripts/build-binaries.sh`
+  (`ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON`, NDK 27.1) for 16 KB-only devices
+  and check `readelf -lW` for `0x4000`. CI runs
+  `scripts/verify-llama-build.sh` to enforce the build pin.
+- **llama.cpp version / CVE floor.** Build **≥ b8492** is mandatory:
+  CVE-2026-34159 (CVSS 9.8, unauthenticated `ggml-rpc-server` memory
+  read/write → RCE) affects builds before b8492, and older RPC RCEs
+  (CVE-2024-42478/42479) are fixed in b3561. The TLS tunnel authenticates
+  clients but is **not** a substitute for the upstream fix. Pinned commit and
+  update steps: [THIRD_PARTY.md](THIRD_PARTY.md).
+- **Auth is TLS + pinned self-signed cert + bearer token (TOFU).** The node
+  generates an ECDSA P-256 identity on-device; the model phone pins its SHA-256
+  fingerprint from the `pc1://` pair code and both sides prove knowledge of a
+  128-bit token with mutual HMAC-SHA256 inside TLS. There is no PKI, no token
+  or identity rotation/revocation, no per-device tokens; the pair code is a
+  bearer secret. Reset app data on the node to rotate both token and identity.
+- **Loopback is shared on Android.** The `--api-key` + `ApiKeyProxy` guard
+  stops casual local probing (`401`/`403`), not a rooted or compromised
+  device. See [docs/SECURITY.md](docs/SECURITY.md) for the full residual list.
+- **v0.2 is verified on the JVM only so far.** CI/desktop runs 25 checks of
+  the transport core (`tools/pc/run-pc-smoke.sh`); AndroidKeyStore, Conscrypt
+  TLS, NSD, foreground service/wake lock and a real two-phone session have not
+  been validated on hardware yet (see Roadmap).
+- **Target SDK 36.** Android 17's `ACCESS_LOCAL_NETWORK` is not implemented;
+  the app still targets SDK 36 where `INTERNET` covers LAN access.
+- **No in-flight resume.** A dropped node link makes the app relaunch
+  `llama-server` up to 3 times (1/2/4 s backoff); the generation in flight is
+  lost.
+- **Gradle build.** `./gradlew :app:assembleDebug` needs AGP 8.12.0 (Gradle
+  9.3.1) and network access to Google Maven; it is run in CI and may fail on
+  offline machines.
+
 ## What is deliberately missing
 
 Phone Cluster is intentionally not the production engine.
 
+- no true layer/tensor split (all layers are offloaded to the node via `-ngl 99`)
 - no experimental transport layer
 - no speculative decoding or draft model
 - no automatic layer scheduling
@@ -292,6 +361,10 @@ Those belong in a product, not in a readable reference stand.
 - [x] loopback-only RPC and API-key guarded `llama-server` (v0.2)
 - [x] `connectedDevice` foreground service + wake lock (v0.2)
 - [x] minimal NSD service registration/discovery (v0.2)
+- [x] desktop JVM smoke test of the transport core + CI (v0.2)
+- [ ] true layer/tensor split across both phones (replace offload-only `-ngl 99`)
+- [ ] on-device validation of the v0.2 TLS/Keystore/FGS/NSD path on two phones
+- [ ] rebuild `.so` with 16 KB page alignment
 - [ ] QR code rendering + scanner for `pc1://` codes
 - [ ] USB tether auto-discovery and interface switcher
 - [ ] token/identity rotation button and per-device tokens

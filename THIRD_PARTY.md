@@ -66,8 +66,8 @@ exposure that upstream `ggml-rpc-server` still has by design.
    Check `readelf -lW app/src/main/jniLibs/arm64-v8a/libpc_llama_server.so`
    for `0x4000` segment alignment when targeting 16 KB page devices.
 5. Update the block and CVE table above, bump `versionCode`/`versionName`, run
-   the PC smoke test and the Android rollout checks from
-   `work_v3/phone_cluster_secure/README.md` (tunnel, 401/403 on loopback,
+   the PC smoke test (`tools/pc/run-pc-smoke.sh`) and the Android rollout
+   checks from `docs/SECURITY.md` (tunnel port, 401/403 on loopback,
    screen-off session, 5+ GB model load).
 6. Keep the previous `.so` pair as a rollback artifact until the new build
    passes the two-phone smoke.
