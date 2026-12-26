@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Cleartext is off globally. Only the two loopback HTTP listeners are allowed:
+  127.0.0.1:8080 (llama-server, guarded by a random per-session api-key) and
+  127.0.0.1:<ephemeral> (ApiKeyProxy, the WebView and bench guard that
+  injects the Authorization header).
+
+  The phone-to-phone tunnel is a raw SSLSocket (TLS 1.3/1.2) with a pinned
+  self-signed ECDSA P-256 node certificate and a mutual HMAC token handshake,
+  so it is not affected by the cleartext policy and needs no HTTP exception.
+-->
+<network-security-config>
+  <base-config cleartextTrafficPermitted="false" />
+  <domain-config cleartextTrafficPermitted="true">
+    <domain includeSubdomains="false">127.0.0.1</domain>
+    <domain includeSubdomains="false">localhost</domain>
+  </domain-config>
+</network-security-config>
