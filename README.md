@@ -307,8 +307,12 @@ model and the honest residual-risk list, and
   On Android 15+ devices with 16 KB pages they run in compatibility mode;
   rebuild with `scripts/build-binaries.sh`
   (`ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON`, NDK 27.1) for 16 KB-only devices
-  and check `readelf -lW` for `0x4000`. CI runs
-  `scripts/verify-llama-build.sh` to enforce the build pin.
+  and check `readelf -lW` for `0x4000`. `scripts/verify-llama-build.sh`
+  enforces the pin (run it locally). A workflow definition that adds this
+  check and the smoke test to CI is in
+  [`ci/github-actions-android.yml`](ci/github-actions-android.yml): move it to
+  `.github/workflows/android.yml` to activate (the currently active workflow
+  only builds the debug APK).
 - **llama.cpp version / CVE floor.** Build **≥ b8492** is mandatory:
   CVE-2026-34159 (CVSS 9.8, unauthenticated `ggml-rpc-server` memory
   read/write → RCE) affects builds before b8492, and older RPC RCEs
@@ -324,10 +328,13 @@ model and the honest residual-risk list, and
 - **Loopback is shared on Android.** The `--api-key` + `ApiKeyProxy` guard
   stops casual local probing (`401`/`403`), not a rooted or compromised
   device. See [docs/SECURITY.md](docs/SECURITY.md) for the full residual list.
-- **v0.2 is verified on the JVM only so far.** CI/desktop runs 25 checks of
-  the transport core (`tools/pc/run-pc-smoke.sh`); AndroidKeyStore, Conscrypt
-  TLS, NSD, foreground service/wake lock and a real two-phone session have not
-  been validated on hardware yet (see Roadmap).
+- **v0.2 is verified on the JVM only so far.** The desktop harness runs 25
+  checks of the transport core (`tools/pc/run-pc-smoke.sh`, 25/25 pass on
+  Windows/JDK 17); AndroidKeyStore, Conscrypt TLS, NSD, foreground
+  service/wake lock and a real two-phone session have not been validated on
+  hardware yet (see Roadmap). The active GitHub workflow only builds the debug
+  APK; the definition adding the pin check + smoke test is in
+  `ci/github-actions-android.yml`.
 - **Target SDK 36.** Android 17's `ACCESS_LOCAL_NETWORK` is not implemented;
   the app still targets SDK 36 where `INTERNET` covers LAN access.
 - **No in-flight resume.** A dropped node link makes the app relaunch
@@ -361,7 +368,8 @@ Those belong in a product, not in a readable reference stand.
 - [x] loopback-only RPC and API-key guarded `llama-server` (v0.2)
 - [x] `connectedDevice` foreground service + wake lock (v0.2)
 - [x] minimal NSD service registration/discovery (v0.2)
-- [x] desktop JVM smoke test of the transport core + CI (v0.2)
+- [x] desktop JVM smoke test of the transport core (25 checks, v0.2)
+- [ ] wire the pin check + smoke test into GitHub Actions (definition in `ci/`)
 - [ ] true layer/tensor split across both phones (replace offload-only `-ngl 99`)
 - [ ] on-device validation of the v0.2 TLS/Keystore/FGS/NSD path on two phones
 - [ ] rebuild `.so` with 16 KB page alignment

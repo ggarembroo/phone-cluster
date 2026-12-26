@@ -67,8 +67,9 @@ Full threat model and residual risks: [docs/SECURITY.md](docs/SECURITY.md).
 - **CVE floor — `llama.cpp` ≥ b8492.** CVE-2026-34159 (CVSS 9.8, unauthenticated
   `ggml-rpc-server` memory corruption → RCE) affects builds before b8492;
   older RPC RCEs (CVE-2024-42478/42479) are fixed in b3561. The checked-in
-  binaries are build 11530 (commit `a518119d3`). `verify-llama-build.sh` checks
-  this in CI. The TLS tunnel is not a substitute for the upstream fix.
+  binaries are build 11530 (commit `a518119d3`). Run
+  `scripts/verify-llama-build.sh` to check this locally. The TLS tunnel is not
+  a substitute for the upstream fix.
 - **Prebuilt binaries are 4 KB page aligned (`PT_LOAD align 0x1000`).** They
   run in compatibility mode on Android 15+ 16 KB page devices; rebuild with
   `scripts/build-binaries.sh` (`ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON`,
@@ -88,5 +89,7 @@ Full threat model and residual risks: [docs/SECURITY.md](docs/SECURITY.md).
 - **Remote offload, not true split.** `-ngl 99` offloads all layers to the
   node; there is no layer/tensor split or scheduler yet.
 - **v0.2 on-device validation pending.** Transport core is covered by 25 JVM
-  checks in CI; AndroidKeyStore/Conscrypt/NSD/FGS behavior on real phones is
-  not yet verified in this repository.
+  checks (`tools/pc/run-pc-smoke.sh`); AndroidKeyStore/Conscrypt/NSD/FGS
+  behavior on real phones is not yet verified in this repository. The active
+  GitHub workflow only builds the debug APK; a workflow definition adding the
+  pin check and the smoke test is provided in `ci/github-actions-android.yml`.
